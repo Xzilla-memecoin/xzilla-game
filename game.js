@@ -711,7 +711,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
 
   /* ------------------------- per-run stat tracking ------------------------ */
   const run = {kills:0, boss:0, combo:0, score:0, earned:0, lastTitle:null};
-  function resetRun(){ run.kills=0; run.boss=0; run.combo=0; run.score=0; run.earned=0; run.lastTitle=null; }
+  function resetRun(){ run.kills=0; run.boss=0; run.combo=0; run.score=0; run.raw=0; run.earned=0; run.lastTitle=null; }
 
   /* === ANCHOR: ART === */
   /* ======================================================================== *
@@ -900,7 +900,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
     new THREE.PlaneGeometry(120,260),
     new THREE.MeshBasicMaterial({ map:floorTex, transparent:true, opacity:0.96, depthWrite:false, fog:true })
   );
-  floor.rotation.x=-Math.PI/2; floor.position.set(0,-1.45,-46);
+  floor.rotation.x=-Math.PI/2; floor.position.set(0,-0.72,-46);   // at the models' feet (models3d.js GROUND)
   /* The floor is 260 deep, so it reaches z=-176 — 120 units BEHIND the parallax skyline
    * silhouettes at z=-50/-57. It is transparent with depthWrite:false, and so are they, so
    * depth testing cannot separate them and paint order decides. Three sorts transparent
@@ -943,7 +943,12 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
   let composer=null, bloom=null;
   try {
     if(THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass){
-      composer = new THREE.EffectComposer(renderer);
+      // The characters are real geometry now, so edges need MSAA. High-DPR phones skip it:
+      // their pixels are already small and the fill-rate is better spent elsewhere.
+      const _msaa = THREE.WebGLMultisampleRenderTarget && renderer.capabilities.isWebGL2 && renderer.getPixelRatio()<2;
+      composer = _msaa ? new THREE.EffectComposer(renderer, new THREE.WebGLMultisampleRenderTarget(4,4,
+        { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, format:THREE.RGBAFormat })) : new THREE.EffectComposer(renderer);
+      composer.setPixelRatio(renderer.getPixelRatio());   // a custom target makes the composer assume 1
       composer.addPass(new THREE.RenderPass(scene,camera));
       bloom = new THREE.UnrealBloomPass(
         new THREE.Vector2(window.innerWidth, window.innerHeight), 0.95, 0.65, 0.82);
@@ -989,6 +994,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
     const m = (state.combo>1?state.combo:1) * window.__mult() * (window.__scoreMult||1) * (window.__pumpMult||1);
     const gain = Math.round(base*m);
     state.score += gain; renderScore();
+    run.raw = (run.raw||0) + Math.round(base*(state.combo>1?state.combo:1));   // FAIR BOARD: skill only, no wallet/upgrade/chart multiplier
     popup(worldPos, "+"+gain, (window.__pumpMult||1)>1 ? MAG : (window.__mult()>1 ? GOLD : TEAL));
     const nw = 1 + Math.floor(state.score/150);
     if(nw>state.wave){ state.wave=nw; try{sfx.wave();}catch(_){}
@@ -1514,7 +1520,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
         // it stamps a tier, so sending someone else's address just badges them, not you.
         // stats is REQUIRED: the Worker bounds the score by what the run could plausibly
         // have produced, and a submit without it is rejected once the score is non-trivial.
-        body: JSON.stringify({ initData: tgInitData(), score, wallet: connectedWallet(), stats: runStats() }) })
+        body: JSON.stringify({ initData: tgInitData(), score, raw: Math.min(score, Math.round(run.raw||0)), wallet: connectedWallet(), stats: runStats() }) })
         .then(r=>r.json()).then(d=>{
           if(d) setMyTag(d.you);   // Telegram players never call /auth/me — this is where they learn their tag
           const el=document.getElementById("goWorldRank"); if(!el) return;
@@ -1894,7 +1900,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
     // screen reflects the WHOLE payout. Before, that headline showed only kill/boss XP, so a
     // high-score/combo run (few raw kills) read as ~10k even though the score bonus quietly
     // added 100k+ — it just flashed by as a separate toast and looked like nothing.
-    if(scoreXP > 0){ econ.tokens += scoreXP; run.earned += scoreXP; toast("Score bonus +"+fmt(scoreXP)+" XP", GOLD); }
+    if(scoreXP > 0){ econ.tokens += scoreXP; run.earned += scoreXP; }   // shown in the EARNED line, not a toast over the title
     // (kill/boss earnings were already added live during play; persist everything now)
     saveEcon();
     missions.forEach(m=>{
@@ -2577,7 +2583,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
         const s=Math.sin(TRI_ANGLE)*CANNON.speed, c=Math.cos(TRI_ANGLE)*CANNON.speed;
         spawnBullet(x0,-s,-c); spawnBullet(x0, s,-c);
       }
-      burst(x0,player.position.y+0.25,PLAYER_Z-0.6,GOLD,1);   // ONE muzzle spark per volley
+      burst(x0,player.position.y+0.25,PLAYER_Z-3.0,GOLD,1);   // ONE muzzle spark per volley, ahead of the 3D bike
       playShot();                                             // ONE shot sound per volley
     }
 
@@ -2593,7 +2599,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
       burst(p.x,p.y,p.z,MAG,46); burst(p.x,p.y,p.z,RED,40); burst(p.x,p.y,p.z,GOLD,24);
       shake(1.8); flashColor("rgba(255,59,92,.5)",0.85);
       const bb=window.__bossBonus||1;   // BOSS HUNTER
-      const gain=Math.round(900*tierScoreMult()*(window.__scoreMult||1)*(window.__pumpMult||1)*bb); state.score+=gain; renderScore();
+      const gain=Math.round(900*tierScoreMult()*(window.__scoreMult||1)*(window.__pumpMult||1)*bb); state.score+=gain; run.raw=(run.raw||0)+900; renderScore();
       const tok=Math.round(800*dropMult*bb); econ.tokens+=tok; run.earned+=tok; run.boss++;
       run.score=Math.max(run.score,state.score);
       popup(p,"+"+gain,GOLD); bigBanner("RUG SHREDDED");
@@ -2617,6 +2623,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
       // re-trigger another boss.
       nextBossWave = (1 + Math.floor(state.score/150)) + 4;
       lastBossEnd = nowS();   // start the MIN_BOSS_GAP cooldown before the next boss can schedule
+      window.__bossDown=true;   // world3d.js plays the wreck
       e.dead=true; freeEntity(e); updateHUDtokens();
       return true;
     }
@@ -2887,6 +2894,11 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
     }
     function freeThrow(t){ const i=THROWS.live.indexOf(t); if(i<0) return; t.visible=false; THROWS.live.splice(i,1); THROWS.pool.push(t); }
     function clearThrows(){ for(let i=THROWS.live.length-1;i>=0;i--) freeThrow(THROWS.live[i]); }
+
+    // Read-only view for models3d.js, which draws a 3D model wherever these sprites are.
+    window.__X3D = { floor, skyline, scammers:myScammerMats, THROWS, ROCKETS, CANNON, shadow, promoWords:PROMO_WORDS,
+      promoIndex:m=>_promoMats ? _promoMats.indexOf(m) : -1,
+      skinTint:()=>{ const s=SKINS.find(k=>k.id===econ.skin); return (s&&s.tint)||"#39ff7a"; } };
 
     // Aim a thrown sprite at the player's current lane, under-leading by `lead` (<1) so
     // steering reliably dodges it instead of it being a guaranteed hit.
@@ -3502,6 +3514,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
           blending:THREE.AdditiveBlending, depthWrite:false })); scene.add(s); }
         s.material.color.set(color); s.material.opacity=0.9; s.visible=true;
         s.position.copy(p); s.scale.set(scale,scale,1);
+        { const X=window.__X3D; if(X&&X.bend){ s.position.x+=X.bend(p.z); s.position.y+=X.liftFx(p.x,p.z); } }   // sit on the curved, hilly road
         rings.push({ s, t:0, life:life||0.42, from:scale, to:scale*3.2 });
       }
       function killFX(p, color, big){
@@ -4041,7 +4054,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
       function towerTex(neon){
         const W=128,H=256,c=document.createElement("canvas");c.width=W;c.height=H;
         const x=c.getContext("2d");
-        x.fillStyle="#080318"; x.fillRect(0,0,W,H);
+        x.fillStyle="#120c20"; x.fillRect(0,0,W,H);
         x.fillStyle=neon; x.globalAlpha=0.85;
         for(let wy=12; wy<H-10; wy+=18) for(let wx=10; wx<W-12; wx+=18)
           if(Math.random()>0.42) x.fillRect(wx,wy,8,11);
@@ -4052,8 +4065,8 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
         const g=new THREE.Group();
         const h=rand(11,26), w=rand(4,6.5), d=rand(4,6.5);
         const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
-          new THREE.MeshBasicMaterial({map:towerTex(neon),fog:true}));
-        body.position.y=h/2-1.45; g.add(body);
+          new THREE.MeshBasicMaterial({map:towerTex("#ffffff"),color:new THREE.Color(neon).convertSRGBToLinear(),fog:true}));
+        g._neon=body.material; body.position.y=h/2-1.45; g.add(body);
         const antH=rand(1.5,3);
         const ant=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,antH,4),
           new THREE.MeshBasicMaterial({color:neon}));
@@ -4186,6 +4199,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
         m.position.set(0, 5.5+k*3, -50-k*7);
         m._par=0.4-k*0.16; scene.add(m); farLayers.push(m);
       }
+      if(window.__X3D) window.__X3D.far=farLayers;
 
       /* ---------- per-frame: parallax + reactive ad-screens ---------- */
       const prevFrame=window.__frame;
@@ -4303,7 +4317,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
   const RED = 0xff2b3c;
   const BASE_Z = -6, CELL = 180/90;            // 90 divisions over 180 => 2-unit cell = seamless wrap step
   const grid = new THREE.GridHelper(180, 90, RED, RED);
-  grid.position.set(0, -1.43, BASE_Z);         // just above the grass floor (-1.45), below the sprites (0.9)
+  grid.position.set(0, -0.71, BASE_Z);         // just above the grass floor (-0.72)
   grid.material.transparent = true; grid.material.opacity = 0; grid.material.depthWrite = false;
   grid.visible = false;
   scene.add(grid);
@@ -4352,6 +4366,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
   x.fillStyle=g; x.beginPath(); x.arc(S/2,S/2,S/2,0,Math.PI*2); x.fill();
   const tex=new THREE.CanvasTexture(cv);
   const mat=new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0});
+  if(window.__X3D && !/[?&]2d=1\b/.test(location.search)) return;   // models3d.js draws a real 3D bubble
   const bub=new THREE.Sprite(mat); bub.scale.set(4.6,4.6,1); bub.visible=false; scene.add(bub);
   let op=0, curTint="";
   // Pull the equipped skin's colour (OG-green default has a null tint → fall back to neon green).
@@ -5054,9 +5069,22 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
           }).join("")+
           '<div class="sub dim" style="margin-top:6px">'+(d.players||list.length)+' degen'+((d.players||list.length)===1?"":"s")+' ran today · resets 00:00 UTC</div>';
         }).catch(()=>{ const el=$("lbDailyList"); if(el) el.textContent="Daily board unavailable — retry later."; });
+      // FAIR BOARD — same runs, scored without wallet, upgrade or chart multipliers. An older
+      // Worker ignores ?board and returns the main list, so only trust a reply that says "fair".
+      fetch(lbApi()+"/top?board=fair",{cache:"no-store"}).then(r=>r.json()).then(d=>{
+        if(!d || d.board!=="fair") return;
+        const daily=$("lbDaily"); if(!daily) return;
+        let fb=$("lbFair"); if(!fb){ fb=document.createElement("div"); fb.id="lbFair"; daily.after(fb); }
+        const list=d.top||[], dupes=dupeNamesIn(list);
+        fb.innerHTML='<h2 class="pnl-title" style="border-color:'+TEAL+';margin-top:10px;">⚖ FAIR BOARD</h2>'+
+          '<div class="sub dim">Pure skill — no wallet, upgrade or chart multipliers</div>'+
+          (list.length ? list.map((e,i)=>'<div class="lrow'+(isMe(e)?' you':'')+'"><span class="lrank">#'+(i+1)+'</span>'+
+            '<span class="lname">'+boardName(e,dupes)+'</span><b>'+fmt(e.score)+'</b></div>').join("") : '<div class="sub">No scores yet — be first!</div>');
+      }).catch(()=>{});
     };
 
     /* -------------------------------- boot ---------------------------------- */
+    window.__previewCard = previewCard;
     window.__refreshDailyStatus = refreshDailyStatus;
     renderDailyCard();
     renderLoginCard();
@@ -5070,6 +5098,14 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
     setInterval(fetchPump, 300000);
     document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) fetchPump(); });
   })();
+
+  // Handles for gameui.js (game-over, menu and combo presentation).
+  window.__XUI = { econ, run, SKINS, SCORE_TITLES, fmt, titleForScore, rankColor, showTab, openLoginPanel, signedIn,
+    submit:submitLeaderboard, inTelegram:()=>!!tgInitData(), hasApi:()=>!!lbApi(), previewCard:()=>window.__previewCard(),
+    quests:()=>{ ensureDaily(); ensureWeekly();
+      return [{k:"daily",tag:"TODAY",text:daily.text,prog:daily.prog,goal:daily.goal,reward:daily.reward,done:daily.done},
+              {k:"weekly",tag:"THIS WEEK",text:weekly.text,prog:weekly.prog,goal:weekly.goal,reward:weekly.reward,done:weekly.done}]
+        .concat(missions.map(m=>({k:m.id,tag:"BOUNTY",text:m.text,prog:m.prog,goal:m.goal,reward:m.reward,done:m.done}))); } };
 
   /* -------------------------------- boot ---------------------------------- */
   // One-time cleanup: early builds granted a demo $XZILLA "bag" (e.g. 250000) that
