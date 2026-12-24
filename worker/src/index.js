@@ -34,6 +34,7 @@
    ========================================================================== */
 
 const TOP_KEY   = "lb:v1";
+const FAIR_KEY  = "lb:fair:v1";   // same runs, scored without wallet/upgrade/chart multipliers
 const MAX_KEEP  = 200;
 const MAX_SCORE = 15000000; // sanity ceiling — blocks absurd exploit values. Raised to 15M to leave
                             // generous headroom over the legit ceiling after the scoring/rocket updates.
@@ -710,7 +711,9 @@ export default {
     }
 
     if(req.method === "GET" && url.pathname === "/top"){
-      const list = JSON.parse((await env.LB.get(TOP_KEY)) || "[]");
+      const fair = url.searchParams.get("board") === "fair";
+      const list = JSON.parse((await env.LB.get(fair ? FAIR_KEY : TOP_KEY)) || "[]");
+      if(fair) return json({ board: "fair", top: await withTags(list.slice(0, 10)) }, 200, origin);
       // tier/hold ride along so the board can show WHO ACTUALLY HOLDS — the whole point
       // of the multiplier is that other players can see it.
       return json({ top: await withTags(list.slice(0, 10)) }, 200, origin);
@@ -887,6 +890,18 @@ export default {
       // (1b) PLAUSIBILITY — bound the score by what the run could have produced.
       const bad = implausible(score, body.stats);
       if(bad) return json({ error: "score_rejected", reason: bad }, 400, origin);
+
+      // FAIR BOARD — best multiplier-free score. Can never exceed the boosted score that was
+      // just checked, and is written only on improvement. Older clients send no `raw`.
+      const raw = Math.min(score, Math.max(0, Math.round(Number(body.raw) || 0)));
+      if(raw > 0){
+        const fl = JSON.parse((await env.LB.get(FAIR_KEY)) || "[]"), fe = fl.find(e => e.id === id);
+        if(!fe || raw > fe.score){
+          if(fe){ fe.score = raw; fe.name = name; } else fl.push({ id, name, score: raw });
+          fl.sort((a, b) => b.score - a.score);
+          await env.LB.put(FAIR_KEY, JSON.stringify(fl.slice(0, MAX_KEEP)));
+        }
+      }
 
       const list = JSON.parse((await env.LB.get(TOP_KEY)) || "[]");
       const idx  = list.findIndex(e => e.id === id);
