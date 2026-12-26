@@ -220,9 +220,12 @@
    * Kicker ramps, timed off the run clock with their own hash (never the seeded RNG), so the
    * Daily Run gives everyone the same ramps. Ride one: you clear HODLERs, honeypots, fake drops
    * and red candles while airborne, can still smash scammers, and score the landing.
-   * Cyan = jump, gold (every third) = backflip. No ramps during a boss fight. */
-  const RL=4.6, RW=1.75, GRAV=15, FRONT=1.9, ramps=[], J={y:0,vy:0,air:false,t:0,T:1,big:false,pitch:0,sq:0,sqv:0,slot:0,cleared:0,cam:0};
-  const hash=n=>{ const v=Math.sin(n*127.1+Math.floor(Date.now()/864e5)*311.7)*43758.5453; return v-Math.floor(v); }, slotAt=i=>8+i*11+hash(i)*4;
+   * Cyan = jump, gold (every third) = big air. No ramps during a boss fight.
+   * Tricks: J.trick("flip"|"spin") while airborne. Chain them for more; touch down mid-trick and
+   * you wipe out (combo lost, no landing points, no life lost). */
+  const TRICKS={flip:{dur:0.66,pts:40},spin:{dur:0.52,pts:30}};
+  const RL=4.6, RW=1.75, GRAV=15, FRONT=1.9, ramps=[], J={y:0,vy:0,air:false,t:0,T:1,big:false,pitch:0,sq:0,sqv:0,slot:0,cleared:0,cam:0,tr:null,done:[],g:GRAV};
+  const hash=n=>{ const v=Math.sin(n*127.1+(window.__runSalt!=null?window.__runSalt:Math.floor(Date.now()/864e5))*311.7)*43758.5453; return v-Math.floor(v); }, slotAt=i=>8+i*11+hash(i)*4;
   function canvasTex(w,h,draw){ const c=document.createElement("canvas"); c.width=w; c.height=h; draw(c.getContext("2d"),w,h); const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; t.anisotropy=4; return t; }
   function makeRamp(big){
     const g=new THREE.Group(), Hh=big?1.65:1.15, col=lin(big?"#ffd23f":"#21e6ff"), n=14, prof=t=>Hh*Math.pow(t,1.5), pos=[],uv=[],ix=[],sp=[];
@@ -235,7 +238,7 @@
     const side=new THREE.BufferGeometry(); side.setAttribute("position",new THREE.Float32BufferAttribute(sp,3)); g.add(new THREE.Mesh(side,new THREE.MeshBasicMaterial({color:lin("#141024"),side:THREE.DoubleSide})));
     const glow=new THREE.MeshBasicMaterial({color:col}); for(const x of [-RW,RW]){ const pts=[]; for(let i=0;i<=n;i++) pts.push(new THREE.Vector3(x,prof(i/n)+0.03,RL/2-i/n*RL)); g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),20,0.055,6),glow)); }
     const lip=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.075,RW*2,8),glow); lip.rotation.z=Math.PI/2; lip.position.set(0,Hh+0.03,-RL/2); g.add(lip);
-    const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.3),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,map:canvasTex(256,128,(x,w)=>{ x.font="900 62px Orbitron, Impact, sans-serif"; x.textAlign="center"; x.fillStyle=x.shadowColor=big?"#ffd23f":"#7df3ff"; x.shadowBlur=12; x.fillText(big?"FLIP":"JUMP",w/2,62); x.lineWidth=10; x.strokeStyle=x.fillStyle; x.beginPath(); x.moveTo(100,84); x.lineTo(128,110); x.lineTo(156,84); x.stroke(); })})); g.add(sign);
+    const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.3),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,map:canvasTex(256,128,(x,w)=>{ x.font="900 "+(big?46:62)+"px Orbitron, Impact, sans-serif"; x.textAlign="center"; x.fillStyle=x.shadowColor=big?"#ffd23f":"#7df3ff"; x.shadowBlur=12; x.fillText(big?"BIG AIR":"JUMP",w/2,62); x.lineWidth=10; x.strokeStyle=x.fillStyle; x.beginPath(); x.moveTo(100,84); x.lineTo(128,110); x.lineTo(156,84); x.stroke(); })})); g.add(sign);
     g.visible=false; scene.add(g); return {g,big,Hh,prof,tex,sign,x:0,z:0,on:false,used:false}; }
   for(let i=0;i<4;i++) ramps.push(makeRamp(i>1));
   const rampT=(q,z)=>(q.z+RL/2-z)/RL;                                // 0 at the foot, 1 at the lip
@@ -248,12 +251,14 @@
     if(over.has(e.type)&&(e._over||flying())){ if(!e._over){ e._over=true; J.cleared++; popup(e.sprite.position.clone(),"CLEARED!","#7df3ff"); } return; }
     ramming=e.type===TYPE.RUGBOSS; try{ _resolve(e); }finally{ ramming=false; } };
   const _lose=window.loseLife; window.loseLife=function(p){ if(!ramming&&flying()){ if(p) popup(p,"DODGED!","#7df3ff"); return; } _lose(p); };
-  function resetJumps(){ C.d=0; J.air=false; J.y=J.vy=J.pitch=J.sq=J.sqv=0; J.slot=0; J.cleared=0; for(const q of ramps){ q.on=false; q.g.visible=false; } }
+  function resetJumps(){ C.d=0; J.air=false; J.y=J.vy=J.pitch=J.sq=J.sqv=0; J.slot=0; J.cleared=0; J.tr=null; J.done=[]; for(const q of ramps){ q.on=false; q.g.visible=false; } }
   function land(){
-    const p=new THREE.Vector3(player.position.x,GROUND+1.2,PLAYER_Z-1), pts=(J.big?50:20)+J.cleared*10; J.air=false; J.sqv=-(J.big?7:4.5); kick=Math.min(6,kick+2.5);
+    const p=new THREE.Vector3(player.position.x,GROUND+1.2,PLAYER_Z-1), n=J.done.length, bail=!!J.tr&&J.tr.t<J.tr.dur*0.86; if(J.tr&&!bail) J.done.push(J.tr.k); const tk=J.done.slice(), pts=(J.big?30:20)+J.cleared*10+tk.reduce((s,k)=>s+TRICKS[k].pts,0)*Math.max(1,tk.length); J.tr=null; J.done=[]; J.air=false; J.sqv=-(J.big?7:4.5); kick=Math.min(6,kick+2.5);
     for(const x of [-0.7,0.7]) burst(p.x+x,GROUND+0.3,PLAYER_Z,"#b9a8d8",7); shake(J.big?0.7:0.4); try{ noiseBurst(0.16,0.30,"lowpass",700,120,0.7); }catch(_){}
     try{ if(tg&&tg.HapticFeedback) tg.HapticFeedback.impactOccurred(J.big?"heavy":"medium"); }catch(_){}
-    if(state.running){ window.addScore(pts,p); if(J.big) showBanner("BACKFLIP!"); else if(J.cleared>1) showBanner("CLEARED x"+J.cleared); } J.cleared=0; }
+    if(state.running&&bail){ state.combo=0; renderCombo(); popup(p,"WIPEOUT!","#ff3b5c"); flashColor("rgba(255,59,92,.4)",0.5); shake(0.9); }
+    else if(state.running){ window.addScore(pts,p); const nm={flip:"BACKFLIP",spin:"360 SPIN"}; if(tk.length) showBanner(tk.length>1?tk.length+"x TRICK COMBO!":nm[tk[0]]+"!"); else if(J.cleared>1) showBanner("CLEARED x"+J.cleared); } if(window.__onLand) window.__onLand(tk,bail,J.cleared); J.cleared=0; }
+  J.trick=k=>{ if(!J.air||J.tr||!state.running||!TRICKS[k]) return false; J.tr={k,t:0,dur:TRICKS[k].dur}; try{ sweep(420,900,0.18,"sine",0.10); }catch(_){} return true; };
   function preTerrain(dt,sp){                                         // before the models are placed
     const live=state.running||isPaused||shown("pauseScreen")||shown("gameOverScreen");
     const boss=window.__rugWarn||active.some(a=>!a.dead&&(a.type===TYPE.RUGBOSS||a.type===TYPE.BOSS)); steerRoad(dt,sp,live,boss);
@@ -262,7 +267,8 @@
     for(const q of ramps) if(q.on){ q.z+=sp; if(q.z>CAM.z+4){ q.on=false; q.g.visible=false; } }
     if(state.running){ for(const a of active) if(a._over&&a.sprite.position.z<PLAYER_Z-5) a._over=false;
       if(state.elapsed>=slotAt(J.slot)){ const i=J.slot++, big=i%3===2, q=ramps.find(k=>!k.on&&k.big===big);
-        if(q&&!boss&&state.elapsed-slotAt(i)<1){ q.on=true; q.used=false; q.z=-62; q.x=(hash(i+500)*2-1)*playHalfWidth*0.72; q.g.visible=true; } } } }
+        if(q&&!boss&&!window.__lesson&&state.elapsed-slotAt(i)<1) launch(q,(hash(i+500)*2-1)*playHalfWidth*0.72,-62); } } }
+  function launch(q,x,z){ q.on=true; q.used=false; q.z=z; q.x=x; q.g.visible=true; if(window.__onRamp) window.__onRamp(q); }
   // Particles and score popups belong to things on the bent road, so they move with it.
   const _emit=window.emitParticle; window.emitParticle=function(x,y,z,...a){ return _emit(x+bend(z),y+(z<PLAYER_Z-3?roadLift(x,z):J.y),z,...a); };
   const _popup=window.popup, pv=new THREE.Vector3(); window.popup=function(p,t,col){ if(!p) return; pv.set(p.x+bend(p.z),p.y+(p.z<PLAYER_Z-3?roadLift(p.x,p.z):J.y*0.8),p.z); _popup(pv,t,col); };
@@ -273,14 +279,15 @@
     for(const q of ramps) if(q.on){ q.g.position.set(q.x+bend(q.z),GROUND+roadLift(q.x,q.z),q.z); q.g.rotation.y=-Math.atan((bend(q.z-2)-bend(q.z+2))/4); q.g.rotation.x=Math.atan((roadLift(q.x,q.z-2)-roadLift(q.x,q.z+2))/4); q.tex.offset.y=-(T*1.3)%1; q.sign.material.opacity=clamp((1-q.z)/7,0,1); q.sign.position.set(0,q.Hh+1.5+Math.sin(T*5)*0.14,-RL/2); }
     const r=M.rider(); if(!r) return; const x=player.position.x, gr=ground(x,PLAYER_Z), gf=ground(x,PLAYER_Z-FRONT); let want;
     if(!J.air){
-      for(const q of ramps) if(q.on&&!q.used&&Math.abs(x-q.x)<RW&&rampT(q,PLAYER_Z-FRONT)>=1&&state.running){ q.used=true; J.air=true; J.big=q.big; J.vy=q.big?9.0:6.6; J.t=0; J.T=(J.vy+Math.sqrt(J.vy*J.vy+2*GRAV*Math.max(0.1,J.y)))/GRAV; J.cleared=0; kick=Math.min(6,kick+3); try{ sweep(240,q.big?980:680,0.28,"sawtooth",0.13); }catch(_){} break; }
+      for(const q of ramps) if(q.on&&!q.used&&Math.abs(x-q.x)<RW&&rampT(q,PLAYER_Z-FRONT)>=1&&state.running){ q.used=true; J.air=true; J.big=q.big; J.vy=q.big?9.0:6.6; J.t=0; J.tr=null; J.done=[]; J.g=district===4?GRAV*0.62:GRAV; J.T=(J.vy+Math.sqrt(J.vy*J.vy+2*J.g*Math.max(0.1,J.y)))/J.g; J.cleared=0; kick=Math.min(6,kick+3); try{ sweep(240,q.big?980:680,0.28,"sawtooth",0.13); }catch(_){} break; }
       J.y+=(gr-J.y)*Math.min(1,dt*(gr>J.y?40:26)); want=Math.atan((gf-gr)/FRONT);
-    } else { J.t+=dt; J.vy-=GRAV*dt; J.y+=J.vy*dt; const k=clamp(J.t/J.T,0,1); want=J.big?0:0.38*(1-k*1.5); if(J.y<=gr&&J.vy<0){ J.y=gr; land(); } }
+    } else { J.t+=dt; J.vy-=J.g*dt; J.y+=J.vy*dt; const k=clamp(J.t/J.T,0,1); want=J.tr?0:0.38*(1-k*1.5); if(J.tr){ J.tr.t+=dt; if(J.tr.t>=J.tr.dur){ J.done.push(J.tr.k); J.tr=null; } } if(J.y<=gr&&J.vy<0){ J.y=gr; land(); } }
     J.pitch+=(want-J.pitch)*Math.min(1,dt*(J.air?7:18)); J.sqv+=(-J.sq*260-J.sqv*15)*dt; J.sq+=J.sqv*dt;
     H.riderY=J.y; if(G.amp<0.002&&!J.air) return;                     // menu garage: leave the pose alone
-    const k=clamp(J.t/J.T,0,1), flip=J.air&&J.big?TAU*k*k*(3-2*k):0, a=J.pitch+flip, o=r.root;
-    roll+=(-C.k*26*clamp(state.speed/20,0.4,1.3)-roll)*Math.min(1,dt*4); o.rotation.z+=roll; o.rotation.y+=roll*0.55; o.rotation.x=a;       // lean into the bend o.position.y=GROUND+(player.position.y-0.9)+J.y; r.fig.scale.y=1+clamp(J.sq,-0.16,0.10);
+    const k=J.tr?clamp(J.tr.t/J.tr.dur,0,1):0, turn=TAU*k*k*(3-2*k), flip=J.tr&&J.tr.k==="flip"?turn:0, whirl=J.tr&&J.tr.k==="spin"?turn:0, a=J.pitch+flip, o=r.root;
+    roll+=(-C.k*26*clamp(state.speed/20,0.4,1.3)-roll)*Math.min(1,dt*4); o.rotation.z+=roll; o.rotation.y+=roll*0.55; o.rotation.x=a; r.fig.scale.y=1+clamp(J.sq,-0.16,0.10);
     if(flip){ const cy=1.15,cz=-0.85,s=Math.sin(flip),c=Math.cos(flip); o.position.y+=cy-(cy*c-cz*s); o.position.z+=cz-(cy*s+cz*c); }     // turn about the bike's middle
+    if(whirl){ o.rotation.y+=whirl; o.position.x+=Math.sin(o.rotation.y)*0.9; o.position.z+=(Math.cos(o.rotation.y)-1)*0.9; }
     if(r.shadow){ const h=Math.max(0,J.y-gr); r.shadow.position.y=GROUND+0.03+gr; r.shadow.scale.multiplyScalar(1/(1+h*0.35)); }
     J.cam+=(((hills(PLAYER_Z)*0.55)+(J.air?Math.max(0,J.y-gr)*0.32:0))*(calm<1?0.4:1)-J.cam)*Math.min(1,dt*7); camera.position.y+=J.cam; if(calm===1) camera.rotateZ(roll*0.16); }
 
@@ -292,5 +299,5 @@
   function frame(dt,sp){
     updateDistrict(dt); updateJump(dt,sp); const lens=updateSpeed(dt,sp)+updateWreck(dt); updateGarage(dt,lens); updateRoad(dt,sp);   // road last: it mirrors the final camera
   }
-  window.__world3d={J,G,C,bend,ramps,ground,D,cur,mirror:()=>mirror,wreck:()=>wreck,setMirror:v=>{ mirror=v; U.useR.value=v?1:0; }};
+  window.__world3d={hash,launch,shown,district:()=>district,DISTRICT_SECS,FRONT,RL,GRAV,flameMat,J,G,C,bend,ramps,ground,D,cur,mirror:()=>mirror,wreck:()=>wreck,setMirror:v=>{ mirror=v; U.useR.value=v?1:0; }};
 })();

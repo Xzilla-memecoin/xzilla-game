@@ -4,3 +4,10 @@ ads-config.json
 
 # Local safety backups of game.js / index.html (history lives in git).
 backup/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example

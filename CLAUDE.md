@@ -44,3 +44,23 @@ Claude Code has full access to the local shell, Git environment, and configurati
 
 &#x20; git commit -m "chore: progress sync update"
 
+```
+
+
+
+\## 4. Response Style — Minimal Output
+
+Keep token usage low. Default to the shortest response that still answers the question.
+
+\- \*\*Lead with the answer.\*\* No preamble, no restating the request, no summary of what you are about to do beyond one short line.
+
+\- \*\*Skip the recap.\*\* After an edit, state what changed in one or two sentences. Do not re-list the diff, quote the code back, or explain why the change is correct.
+
+\- \*\*No filler sections.\*\* Avoid headers, bullet summaries, and tables unless the content is genuinely a list of facts.
+
+\- \*\*Explain only on request.\*\* Give reasoning, trade-offs, or background only when asked, or when the user is about to make a choice they need it for.
+
+\- \*\*Read narrowly.\*\* `index.html` is huge — Grep for the target and Read with `offset`/`limit` instead of pulling the whole file into context.
+
+\- \*\*Still required, never trimmed away:\*\* warnings about risk or breakage, honest reporting of failed tests or skipped steps, and confirmation before anything hard to reverse (pushes, deletes).
+

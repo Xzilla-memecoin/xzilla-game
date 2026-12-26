@@ -90,3 +90,12 @@
   .ui2 #combo{ margin-top:4px; }
 }
 @media (prefers-reduced-motion:reduce){ .ui2 #startBtn,#goAgain,.ui2 #combo{ animation:none !important; } }
+
+/* ---------- first-run lesson + trick tip (arcade.js) ---------- */
+#lesson,#trickTip{ position:fixed; left:50%; transform:translateX(-50%); z-index:32; pointer-events:none; opacity:0; visibility:hidden; transition:opacity .2s, visibility .2s; text-align:center; font-family:'Orbitron',sans-serif; color:#fff; background:rgba(8,6,24,.78); border:1px solid rgba(125,243,255,.45); border-radius:12px; box-sizing:border-box; max-width:min(92vw,560px); }
+#lesson.on,#trickTip.on{ opacity:1; visibility:visible; }
+#lesson{ top:calc(74px + env(safe-area-inset-top)); padding:12px 20px; }
+#lesson b{ display:block; font-size:clamp(17px,3.2vw,26px); letter-spacing:1px; }
+#lesson i{ display:block; margin-top:5px; font-style:normal; font-size:clamp(11px,1.7vw,14px); color:#d5e2f0; }
+#trickTip{ bottom:calc(18px + env(safe-area-inset-bottom)); padding:9px 16px; font-size:clamp(11px,1.6vw,14px); white-space:nowrap; }
+#trickTip b{ color:var(--gold); }

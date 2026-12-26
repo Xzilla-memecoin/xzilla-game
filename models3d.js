@@ -450,13 +450,38 @@
     const [aL,aR]=pair((s,L)=>{ L.limb([0,0,0],[s*0.62,-0.75,0.30],0.40,0.34,U); L.limb([s*0.62,-0.75,0.30],[s*0.40,-1.42,0.95],0.34,0.28,U);
       for(let i=0;i<4;i++) L.add(torus(0.42-i*0.02,0.075,6,18),i%2?0x8a2ab0:R,{p:[s*(0.10+i*0.15),-0.12-i*0.18,0.05+i*0.07],r:[Math.PI/2-0.3,s*0.65,0]});
       L.add(sph(0.36,14,10),K,{p:[s*0.36,-1.50,1.05]}); for(let i=-1;i<2;i++) L.add(cone(0.08,0.36,6),0xff9cf4,{p:[s*0.36+i*0.20,-1.62,1.36],r:[2.1,0,0],glow:0.4}); });
-    def("rugboss",{rim:P,rimK:0.55,shadow:[6.2,5.5],
+    def("rugboss",{boss:1,rim:P,rimK:0.55,shadow:[6.2,5.5],
       parts:{truck:{geo:truck},kaiju:{geo:kj},armL:{at:[-1.05,3.75,0],geo:aL},armR:{at:[1.05,3.75,0],geo:aR},
         w0:{at:[-1.98,0.98,0],geo:wh()},w1:{at:[1.98,0.98,0],geo:wh()},w2:{at:[-1.98,0.98,-3.1],geo:wh()},w3:{at:[1.98,0.98,-3.1],geo:wh()}},
       decals:[{on:"kaiju",g:f.g,m:art("images/rug_boss.webp"),p:[0,y,0]},{on:"kaiju",g:plate(2.05,1.2,0.20),m:neon("RUG\nBOSS","#ff3df0",{fill:"#ffd8ff"}),p:[0,3.10,1.12]}],
       anim:(m,t,dt)=>{ const k=m.part, r=(state.running?state.speed:4)*dt*2.2; for(const w of [k.w0,k.w1,k.w2,k.w3]) w.rotation.x-=r;
         k.kaiju.rotation.z=Math.sin(t*3.1)*0.05; k.kaiju.rotation.y=Math.sin(t*1.7)*0.14; k.kaiju.position.y=Math.abs(Math.sin(t*6))*0.07;
         k.armL.rotation.x=-0.35+Math.sin(t*6)*0.45; k.armR.rotation.x=-0.35-Math.sin(t*6)*0.45; k.truck.rotation.z=Math.sin(t*9)*0.012; }});
+    const W={w0:{at:[-1.98,0.98,0],geo:wh()},w1:{at:[1.98,0.98,0],geo:wh()},w2:{at:[-1.98,0.98,-3.1],geo:wh()},w3:{at:[1.98,0.98,-3.1],geo:wh()}}, W2={}; for(const n in W) W2[n]={at:W[n].at,geo:wh()};
+    const roll=(m,dt)=>{ const r=(state.running?state.speed:4)*dt*2.2; for(const n of ["w0","w1","w2","w3"]) m.part[n].rotation.x-=r; };
+    // --- LIQUIDATOR: war robot with a laser cannon on each shoulder. __laser (0..1) is the charge.
+    { const S=0x39424f, D=0x161b24, X=0xff2a3c, b=new Parts(), h=new Parts();
+      b.add(box(2.3,1.7,1.5),S,{p:[0,3.05,-0.1]}); b.add(box(1.7,0.75,0.20),D,{p:[0,3.20,0.70]}); b.add(box(1.5,0.55,1.1),D,{p:[0,2.05,-0.1]}); b.add(cyl(0.34,0.34,0.14,24),X,{p:[0,2.42,0.70],r:[Math.PI/2,0,0],glow:1});
+      for(const s of [-1,1]){ b.add(box(0.80,0.62,1.15),S,{p:[s*1.55,3.72,-0.05],r:[0,0,-s*0.18]}); b.add(box(0.84,0.09,1.19),X,{p:[s*1.55,3.52,-0.05],r:[0,0,-s*0.18],glow:0.9});
+        b.limb([s*1.60,3.35,0],[s*1.85,2.55,0.45],0.22,0.26,D); b.add(box(0.56,0.52,0.72),S,{p:[s*1.85,2.35,0.62]}); for(const k of [-1,0,1]) b.add(cone(0.075,0.34,6),X,{p:[s*1.85+k*0.17,2.24,1.10],r:[Math.PI/2,0,0],glow:0.5});
+        for(let i=0;i<3;i++) b.add(box(0.05,0.07,0.9),X,{p:[s*1.17,2.65+i*0.26,-0.1],glow:0.7}); }
+      h.add(box(1.45,1.05,1.20),S); h.add(box(1.18,0.30,0.16),D,{p:[0,0.12,0.58]}); h.add(box(1.04,0.15,0.10),X,{p:[0,0.12,0.67],glow:1}); h.add(box(0.95,0.26,0.16),D,{p:[0,-0.34,0.58]}); for(let i=-2;i<3;i++) h.add(box(0.09,0.20,0.06),0xaab4c4,{p:[i*0.18,-0.34,0.67]});
+      h.add(box(1.0,0.12,1.0),D,{p:[0,0.58,0]}); for(const s of [-1,1]){ h.add(cyl(0.20,0.20,0.14,16),D,{p:[s*0.79,0,0],r:[0,0,Math.PI/2]}); h.limb([s*0.55,0.5,-0.2],[s*0.80,1.30,-0.45],0.05,0.025,0xaab4c4); h.add(sph(0.09,10,8),X,{p:[s*0.80,1.33,-0.45],glow:1}); }
+      const gun=()=>{ const L=new Parts(); L.add(box(0.72,0.62,1.3),D,{p:[0,0,-0.2]}); L.add(cyl(0.25,0.30,1.5,18),S,{p:[0,0,0.95],r:[Math.PI/2,0,0]}); for(let i=0;i<3;i++) L.add(torus(0.31,0.045,8,22),X,{p:[0,0,0.55+i*0.38],glow:0.9}); L.add(cyl(0.19,0.19,0.05,18),0xffd0d4,{p:[0,0,1.71],r:[Math.PI/2,0,0],glow:1}); return L; };
+      def("liqboss",{boss:1,rim:X,rimK:0.6,shadow:[6.2,5.5],parts:Object.assign({truck:{geo:truck},kaiju:{geo:b},head:{at:[0,4.60,0.05],geo:h},gunL:{at:[-1.62,4.50,0],geo:gun()},gunR:{at:[1.62,4.50,0],geo:gun()}},W),
+        decals:[{on:"kaiju",g:plate(1.62,0.70,0),m:neon("LIQUIDATED","#ff2a3c",{fill:"#ffe0e2"}),p:[0,3.20,0.82]}],
+        anim:(m,t,dt)=>{ roll(m,dt); const k=m.part,c=window.__laser||0; k.head.rotation.y=Math.sin(t*1.3)*0.35*(1-c); k.kaiju.position.y=Math.abs(Math.sin(t*5))*0.04; for(const g of [k.gunL,k.gunR]){ g.rotation.x=0.18+c*0.12; g.position.z=c>0.96?-0.35:c*0.12; g.rotation.z=c*Math.sin(t*60)*0.03; } }}); }
+    // --- WHALE DUMPER: a fat blue whale in a gold chain, dumping rows of red candles
+    { const B=0x2f7fd0, D=0x1c5596, Y=0xffc02a, b=new Parts();
+      b.add(sph(1,34,26),B,{p:[0,3.95,-0.35],s:[1.95,1.95,1.60]}); b.add(sph(1,30,22),0xd8ecfa,{p:[0,3.35,0.0],s:[1.62,1.35,1.42]}); for(let i=-3;i<4;i++) b.add(horn([[i*0.36,3.50,1.38-Math.abs(i)*0.10],[i*0.37,2.95,1.36-Math.abs(i)*0.10],[i*0.34,2.40,1.02-Math.abs(i)*0.09]],0.026,0.018,10),0x8fb4d2);
+      b.add(horn([[-1.30,4.05,0.98],[-0.65,3.72,1.36],[0,3.62,1.46],[0.65,3.72,1.36],[1.30,4.05,0.98]],0.055,0.055,24),0x0d2745);
+      for(const s of [-1,1]){ b.add(sph(0.33,18,14),0xffffff,{p:[s*0.80,4.62,0.98],s:[1,1.05,0.6]}); b.add(sph(0.16,14,10),0x0a0f1c,{p:[s*0.72,4.60,1.20],s:[1,1.1,0.5]}); b.add(box(0.74,0.17,0.22),D,{p:[s*0.80,4.96,1.08],r:[0.1,s*0.25,s*0.38]}); }
+      for(let i=0;i<=16;i++){ const a=(i/16-0.5)*2.5; b.add(torus(0.125,0.045,6,12),Y,{p:[Math.sin(a)*1.68,3.22-Math.cos(a)*0.55+0.35,Math.cos(a)*1.42],r:[0,a,i%2?0.5:-0.5],glow:0.2}); } b.add(cyl(0.40,0.40,0.12,28),Y,{p:[0,2.68,1.50],r:[Math.PI/2-0.1,0,0],glow:0.25});
+      b.add(cyl(0.95,0.95,0.09,28),0x0b0b12,{p:[0,5.72,-0.35]}); b.add(cyl(0.60,0.56,0.95,28),0x0b0b12,{p:[0,6.18,-0.35]}); b.add(cyl(0.61,0.61,0.18,28),Y,{p:[0,5.86,-0.35],glow:0.3});
+      const fin=pair((s,L)=>{ L.add(sph(1,18,12),D,{p:[s*0.62,-0.42,0.18],s:[0.78,0.20,0.42],r:[0,0,-s*0.62]}); }), tail=new Parts(); tail.limb([0,0,0],[0,1.5,-0.5],0.55,0.24,B); for(const s of [-1,1]) tail.add(sph(1,18,12),D,{p:[s*0.72,1.82,-0.55],s:[0.86,0.18,0.44],r:[0,0,s*0.42]});
+      def("whaleboss",{boss:1,rim:0x5cc8ff,rimK:0.55,shadow:[6.2,5.5],parts:Object.assign({truck:{geo:truck},kaiju:{geo:b},armL:{at:[-1.72,3.75,0.2],geo:fin[0]},armR:{at:[1.72,3.75,0.2],geo:fin[1]},tail:{at:[0,3.5,-1.7],geo:tail}},W2),
+        decals:[{on:"kaiju",g:new THREE.CircleGeometry(0.34,28),m:neon("$","#a86a00",{fill:"#5a3500",solid:1,h:512,size:420}),p:[0,2.69,1.575],r:[-0.1,0,0]}],
+        anim:(m,t,dt)=>{ roll(m,dt); const k=m.part, d=window.__dump||0; k.kaiju.rotation.z=Math.sin(t*2.6)*0.06; k.kaiju.position.y=Math.abs(Math.sin(t*4))*0.08-d*0.35; k.armL.rotation.z=-0.2-d*1.3+Math.sin(t*5)*0.2; k.armR.rotation.z=0.2+d*1.3-Math.sin(t*5)*0.2; k.tail.rotation.x=Math.sin(t*3)*0.12; }}); }
   }
 
   /* ================================ XRIDER ================================
@@ -583,8 +608,6 @@
     G.add(box(0.56,0.065,0.15),0,{p:[0,1.06,-1.75],r:[-0.28,0,0]}); C.add(box(0.50,0.060,0.15),0,{p:[0,1.50,-1.63],r:[-0.28,0,0]});
     G.add(sph(0.205,26,18),0,{p:[0,1.35,-1.74],s:[1,1,0.72]}); G.add(cyl(0.198,0.198,0.10,34),0,{p:[0,1.35,-1.85],r:[Math.PI/2,0,0]}); C.add(torus(0.198,0.022,10,36),0,{p:[0,1.35,-1.90]}); L.add(cyl(0.190,0.190,0.02,34),0x060708,{p:[0,1.35,-1.896],r:[Math.PI/2,0,0]});
     const LA=0.60; L.add(box(0.40,0.03,0.13),K2,{p:[0,R1+0.665*Math.cos(LA),RZ+0.665*Math.sin(LA)],r:[LA,0,0]}); T.add(horn([[-0.15,0,0],[0,0,0],[0.15,0,0]],0.034,0.034,8),0xffffff,{p:[0,R1+0.685*Math.cos(LA),RZ+0.685*Math.sin(LA)],glow:1});
-    // --- necklace, link by link (path from tools/sculpt-rider.js)
-    const CHAIN=new THREE.CatmullRomCurve3([[0,1.77,-0.159],[0.054,1.773,-0.158],[0.111,1.783,-0.159],[0.172,1.798,-0.162],[0.233,1.81,-0.179],[0.29,1.817,-0.21],[0.347,1.828,-0.248],[0.406,1.842,-0.293],[0.463,1.857,-0.35],[0.502,1.862,-0.42],[0.535,1.868,-0.5],[0.559,1.875,-0.589],[0.561,1.876,-0.682],[0.526,1.855,-0.768],[0.431,1.788,-0.813],[0.325,1.709,-0.825],[0.26,1.677,-0.858],[0.193,1.647,-0.879],[0.123,1.613,-0.879],[0.06,1.593,-0.878],[0,1.587,-0.879],[-0.06,1.593,-0.878],[-0.123,1.613,-0.879],[-0.193,1.647,-0.879],[-0.26,1.677,-0.858],[-0.325,1.709,-0.825],[-0.431,1.788,-0.813],[-0.526,1.855,-0.768],[-0.561,1.876,-0.682],[-0.559,1.875,-0.589],[-0.535,1.868,-0.5],[-0.502,1.862,-0.42],[-0.463,1.857,-0.35],[-0.406,1.842,-0.293],[-0.347,1.828,-0.248],[-0.29,1.817,-0.21],[-0.233,1.81,-0.179],[-0.172,1.798,-0.162],[-0.111,1.783,-0.159],[-0.054,1.773,-0.158]].map(p=>V(p[0],p[1],p[2])),true); for(let i=0;i<54;i++){ const p=CHAIN.getPointAt(i/54), d=CHAIN.getTangentAt(i/54), g=torus(0.026,0.0085,6,12); g.scale(1.45,1,1); g.rotateX(i%2?0.35:1.45); turn(g,new THREE.Quaternion().setFromUnitVectors(V(1,0,0),d)); C.add(g,0,{p:[p.x,p.y,p.z]}); }
     // --- mohawk: seven big crystals (angles and lengths off the side view) with shards between and beside them
     const HY=2.305,HZ=-0.648; const crystal=(a,l,w,t,x,lean)=>{ const up=V(0,Math.cos(a),Math.sin(a)), bk=V(0,-Math.sin(a),Math.cos(a)); T.add(blade(V(x,HY+up.y*0.455,HZ+up.z*0.49),up,bk,l,w,t,lean),0xffffff,{glow:0.30}); };
     [[-.74,.13],[-.40,.20],[-.04,.29],[.27,.35],[.58,.37],[.90,.37],[1.20,.32],[1.51,.27],[1.80,.21],[2.05,.13]].forEach(([a,l])=>{ crystal(a,l,0.088,0.050,0,0); crystal(a+0.16,l*0.45,0.050,0.034,0,0); for(const s of [-1,1]) crystal(a+0.05,l*(a<0.3?0.62:0.40),0.050,0.030,s*0.05,s*(a<0.3?0.40:0.22)); });
@@ -630,6 +653,7 @@
   byType[TYPE.HOLDER]="hodler"; byType[TYPE.SHIELD]="shield"; byType[TYPE.BOMB]="bomb"; byType[TYPE.HONEYPOT]="honeypot"; byType[TYPE.DECOY]="fakedrop";
   byType[TYPE.RUGBOSS]="rugboss"; byType[TYPE.PWR_SLOW]="slow"; byType[TYPE.PWR_X2]="x2"; byType[TYPE.PWR_MAG]="magnet"; byType[TYPE.HEART]="heart";
   byType[TYPE.PWR_TRI]="tri"; byType[TYPE.PWR_ROCKET]="rocketpk";
+  const BOSS=["rugboss","liqboss","whaleboss"].map(k=>KIND[k]?k:"rugboss");
   const SCAM=["kol","rugger","snake","fudster"];     // order of myScammerMats in game.js
 
   /* ============================== FRAME SYNC ============================== */
@@ -643,14 +667,14 @@
   // H.lift / H.liftFx come from world3d.js: height of the hilly road here (Fx: also follows an airborne rider).
   const lift=(x,z)=>H.lift?H.lift(x,z):0, liftFx=(x,z)=>H.liftFx?H.liftFx(x,z):0;
   function put(m,x,y,z,s,fx){ const up=fx?liftFx(x,z):lift(x,z); x+=H.bend?H.bend(z):0; m.root.position.set(x,y+up,z);
-    if(m.shadow){ const K=KIND[m.kind].shadow; m.shadow.position.set(x,GROUND+0.03+up,z-(m.kind==="rugboss"?1.4:0)); m.shadow.scale.set(K[0]*s,1,K[1]*s); } }
+    if(m.shadow){ const K=KIND[m.kind].shadow; m.shadow.position.set(x,GROUND+0.03+up,z-(KIND[m.kind].boss?1.4:0)); m.shadow.scale.set(K[0]*s,1,K[1]*s); } }
 
   const prev=window.__frame;
   window.__frame=function(dt){ if(prev) prev(dt); try{ frame(dt); }catch(e){ if(!frame.err){ frame.err=1; console.error("[models3d]",e); } } };
   function frame(dt){
     tick++; T+=dt;
     for(const a of active){ const s=a.sprite; if(a.dead||!s.visible) continue;
-      const m=sync(s, a.type===TYPE.SCAMMER ? (SCAM[H.scammers.indexOf(s.material)]||"kol") : byType[a.type]); if(!m) continue;
+      const m=sync(s, a.type===TYPE.SCAMMER ? (SCAM[H.scammers.indexOf(s.material)]||"kol") : a.type===TYPE.RUGBOSS ? BOSS[window.__bossKind|0] : byType[a.type]); if(!m) continue;
       const K=KIND[m.kind], p=s.position; m.scam=a.type===TYPE.SCAMMER;
       if(a.type===TYPE.RUGBOSS){
         const vx=m.px===undefined?0:(p.x-m.px)/Math.max(dt,1e-3); m.px=p.x; m.vx=(m.vx||0)+(vx-(m.vx||0))*Math.min(1,dt*8);
@@ -666,7 +690,7 @@
 
     // Sprite gone this frame: a smashed scammer gets punted down the road, the rest vanish.
     live.forEach((m,s)=>{ if(m.seen===tick) return; live.delete(s);
-      if(m.kind==="rugboss" && H.wreck && H.wreck(m)) return;          // world3d.js owns it until the wreck ends
+      if(KIND[m.kind].boss && H.wreck && H.wreck(m)) return;          // world3d.js owns it until the wreck ends
       if(m.scam && state.running && state.elapsed>0.3 && m.root.position.z<CAM.z-3 && flying.length<8){
         const d=m.root.position.x-(H.bend?H.bend(m.root.position.z):0)-player.position.x; m.life=0; m.vel=[(d||0.1)*4+(Math.random()-0.5)*5,9+Math.random()*4,-15-Math.random()*8]; m.spin=[-9-Math.random()*6,(Math.random()-0.5)*8]; if(m.shadow) m.shadow.visible=false; flying.push(m); }
       else give(m); m.scam=false; });

@@ -204,7 +204,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
       tokens:econ.tokens, holdings:econ.holdings, skins:econ.skins, skin:econ.skin,
       streak:econ.streak, streakDay:econ.streakDay, upg:store.get("xz_upg",{}),
       missions:store.get("xz_missions",null), daily:store.get("xz_daily",null),
-      weekly:store.get("xz_weekly",null) };
+      weekly:store.get("xz_weekly",null), garage:store.get("xz_garage",null) };
   }
   let _cloudSaveT=null, _servSaveT=null;
   // Gate WRITES until we've READ the backups, so a slow/failed read can't let the game
@@ -237,6 +237,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
     if(Array.isArray(snap.missions)){ store.set("xz_missions", snap.missions); missions=snap.missions; }
     if(snap.daily){  store.set("xz_daily",  snap.daily);  daily=snap.daily; }
     if(snap.weekly){ store.set("xz_weekly", snap.weekly); weekly=snap.weekly; }
+    if(snap.garage){ store.set("xz_garage",snap.garage); window.dispatchEvent(new Event("xz-garage")); }
     store.set("xz_tokens",econ.tokens); store.set("xz_holdings",econ.holdings);
     store.set("xz_skins",econ.skins);   store.set("xz_skin",econ.skin);
     store.set("xz_streak",econ.streak); store.set("xz_streakDay",econ.streakDay);
@@ -297,7 +298,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
     // Telegram players keep the t.me/?startapp= form — that is the ONLY link whose id
     // survives into tg.initDataUnsafe.start_param, i.e. the only one that credits a
     // referral. Everyone else gets the website.
-    return id ? ("https://t.me/RugSmasher_bot/play?startapp="+id) : (window.__BOT_SHARE_URL || "https://xzilla.io/play/");
+    return id ? ("https://t.me/RugSmasher_bot/play?startapp="+id) : (window.__BOT_SHARE_URL || "");
   }
   // Shared invite action — used by the main-screen button AND the RANKS panel button.
   function inviteFriends(){
@@ -341,7 +342,8 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
   }
   function processIncomingReferral(){
     const api=econApi(), init=tgInit(); if(!api||!init) return;
-    const sp=(tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||"";
+    let sp=(tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||"";
+    { const c=/^c_[0-9a-z]+_[0-9a-z]+_([0-9]{1,20})_/.exec(sp); if(c) sp=c[1]; }   // a challenge link carries its sender's id too
     if(!/^[0-9]{1,20}$/.test(sp)) return;       // no/invalid referrer param
     // Self-referral guard: opening your OWN invite link must never credit you or add you
     // to the TOP INVITERS board. The Worker also rejects ref===invitee, but block it here
@@ -710,8 +712,8 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
   }
 
   /* ------------------------- per-run stat tracking ------------------------ */
-  const run = {kills:0, boss:0, combo:0, score:0, earned:0, lastTitle:null};
-  function resetRun(){ run.kills=0; run.boss=0; run.combo=0; run.score=0; run.raw=0; run.earned=0; run.lastTitle=null; }
+  const run = {bossN:0, kills:0, boss:0, combo:0, score:0, earned:0, lastTitle:null};
+  function resetRun(){ run.kills=0; run.boss=0; run.combo=0; run.score=0; run.raw=0; run.earned=0; run.bossN=0; run.lastTitle=null; window.__bossKind=0; }
 
   /* === ANCHOR: ART === */
   /* ======================================================================== *
@@ -2358,7 +2360,8 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
       e.sprite.scale.set(BOSS_W,BOSS_H,1);
       e._bw=BOSS_W; e._bh=BOSS_H; e._by=BOSS_BASE_Y;   // base dims for the aspect-preserving "alive" anim
       e.sprite.position.set(0,BOSS_BASE_Y,SPAWN_Z-6); e.prevZ=e.sprite.position.z; active.push(e);
-      bigBanner("⚠ RUG BOSS ⚠"); flashColor("rgba(255,59,92,.45)",0.7); shake(1.0);
+      window.__bossKind=window.__arcade?run.bossN%3:0; run.bossN++;   // RUG BOSS -> LIQUIDATOR -> WHALE DUMPER; arcade.js runs the last two's attacks
+      bigBanner("⚠ "+["RUG BOSS","LIQUIDATOR","WHALE DUMPER"][window.__bossKind]+" ⚠"); flashColor("rgba(255,59,92,.45)",0.7); shake(1.0);
       showRugBar();
       try{ if(tg&&tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("warning"); }catch(_){}
     }
@@ -2896,7 +2899,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
     function clearThrows(){ for(let i=THROWS.live.length-1;i>=0;i--) freeThrow(THROWS.live[i]); }
 
     // Read-only view for models3d.js, which draws a 3D model wherever these sprites are.
-    window.__X3D = { floor, skyline, scammers:myScammerMats, THROWS, ROCKETS, CANNON, shadow, promoWords:PROMO_WORDS,
+    window.__X3D = { floor, skyline, scammers:myScammerMats, getThrow, candleMat, get holderMat(){ return myHolderMat; }, THROWS, ROCKETS, CANNON, shadow, promoWords:PROMO_WORDS,
       promoIndex:m=>_promoMats ? _promoMats.indexOf(m) : -1,
       skinTint:()=>{ const s=SKINS.find(k=>k.id===econ.skin); return (s&&s.tint)||"#39ff7a"; } };
 
@@ -2935,7 +2938,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
         const ramp=Math.min(1,(nowS()-bossFightStart)/30);   // 0 -> 1 over the first 30s of the fight
         candleCap=Math.round(6+ramp*8);                      // more candles allowed in flight (6 -> 14)
         candleCd-=dt;
-        if(candleCd<=0){
+        if(candleCd<=0 && !window.__bossKind){
           throwCandle(boss);
           if(ramp>0.6) throwCandle(boss);                    // late-fight double volley
           candleCd=(1.5-ramp*1.0)+Math.random()*(0.9-ramp*0.7);   // interval tightens 1.5s -> ~0.5s
@@ -4824,6 +4827,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
       const btn=$("startBtn"); if(!btn) return;
       _startingDaily=true;
       try{ btn.click(); } finally { _startingDaily=false; }
+      window.__runSalt = null;                           // ramps, coins and hazards: the shared daily set
       drun.active = true;
       window.__pumpMult = pump.mult;                     // the chart bonus applies to dailies too
       window.__rng = mulberry32(dailySeed(drun.day));   // every gameplay draw now comes from here
@@ -5073,6 +5077,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
       // Worker ignores ?board and returns the main list, so only trust a reply that says "fair".
       fetch(lbApi()+"/top?board=fair",{cache:"no-store"}).then(r=>r.json()).then(d=>{
         if(!d || d.board!=="fair") return;
+        if(window.__leaguePanel) window.__leaguePanel(host,d.features||[]);
         const daily=$("lbDaily"); if(!daily) return;
         let fb=$("lbFair"); if(!fb){ fb=document.createElement("div"); fb.id="lbFair"; daily.after(fb); }
         const list=d.top||[], dupes=dupeNamesIn(list);
@@ -5085,6 +5090,7 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
 
     /* -------------------------------- boot ---------------------------------- */
     window.__previewCard = previewCard;
+    window.__dailyActive = ()=>drun.active;
     window.__refreshDailyStatus = refreshDailyStatus;
     renderDailyCard();
     renderLoginCard();
@@ -5100,7 +5106,8 @@ window._adsPayload = "WwogIHsKICAgICJpZCI6ICJ4emlsbGEtaG9tZSIsCiAgICAidGV4dCI6IC
   })();
 
   // Handles for gameui.js (game-over, menu and combo presentation).
-  window.__XUI = { econ, run, SKINS, SCORE_TITLES, fmt, titleForScore, rankColor, showTab, openLoginPanel, signedIn,
+  window.__XUI = { econ, run, saveEcon, refLink, authHeaders, tgInitData, lbApi, toast, daily:()=>!!window.__dailyActive&&window.__dailyActive(), hudXP:updateHUDtokens,
+    myName:()=>{ const u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user; return u?(u.username?"@"+u.username:u.first_name||""):((auth&&auth.name)||""); }, SKINS, SCORE_TITLES, fmt, titleForScore, rankColor, showTab, openLoginPanel, signedIn,
     submit:submitLeaderboard, inTelegram:()=>!!tgInitData(), hasApi:()=>!!lbApi(), previewCard:()=>window.__previewCard(),
     quests:()=>{ ensureDaily(); ensureWeekly();
       return [{k:"daily",tag:"TODAY",text:daily.text,prog:daily.prog,goal:daily.goal,reward:daily.reward,done:daily.done},
